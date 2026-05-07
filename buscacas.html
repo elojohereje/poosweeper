@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Buscacacas Deluxe - Splash Edition</title>
+    <style>
+        :root {
+            --bg-color: #efe6d5;
+            --splash-color: #5d3a1a;
+            --marble-gradient: linear-gradient(135deg, #f5f5dc 0%, #e3d5b8 25%, #c2a679 45%, #e3d5b8 55%, #f5f5dc 100%);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        .panel {
+            background: #d7c4a3;
+            padding: 15px;
+            border-radius: 10px 10px 0 0;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            border: 5px solid #b09a7a;
+            border-bottom: none;
+            z-index: 5;
+        }
+
+        .stat {
+            background: #f5f0e1;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            color: #5d3a1a;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        #tablero {
+            display: grid;
+            gap: 2px;
+            border: 8px solid #b09a7a;
+            padding: 5px;
+            background-color: #d7c4a3;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            position: relative;
+            z-index: 5;
+        }
+
+        .celda {
+            width: 35px;
+            height: 35px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            background: var(--marble-gradient);
+            background-size: 150% 150%;
+            border-radius: 2px;
+            box-shadow: inset -2px -2px 4px rgba(0,0,0,0.2), inset 2px 2px 4px rgba(255,255,255,0.6);
+        }
+
+        .celda.revelada { background: #e9dec8; box-shadow: inset 1px 1px 3px rgba(0,0,0,0.1); cursor: default; }
+
+        .mancha {
+            position: fixed;
+            background: var(--splash-color);
+            border-radius: 50%;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .capa-reinicio {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 999;
+            display: none;
+            cursor: pointer;
+        }
+
+        .n1 { color: #1e88e5; } .n2 { color: #43a047; } .n3 { color: #e53935; }
+        .controles { margin-top: 15px; z-index: 5; }
+        button { padding: 8px 15px; cursor: pointer; background: #b09a7a; border: none; color: white; border-radius: 5px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <div>🧻 <span id="count-banderas" class="stat">0</span></div>
+        <div id="emoji-estado" style="font-size: 24px; cursor:pointer;" onclick="reiniciarJuego()">🙂</div>
+        <div>⏱️ <span id="timer" class="stat">0</span></div>
+    </div>
+
+    <div id="tablero"></div>
+
+    <div class="controles">
+        <button onclick="configurarJuego(8, 8, 10)">Fácil</button>
+        <button onclick="configurarJuego(12, 12, 25)">Medio</button>
+        <button onclick="configurarJuego(16, 16, 40)">Difícil</button>
+    </div>
+
+    <div id="capa-reinicio" class="capa-reinicio" onclick="reiniciarJuego()"></div>
+
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'papel') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'splat') {
+                // Sonido de Splash/Líquido complejo
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+                
+                // Segundo oscilador para el efecto de burbujeo
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.connect(gain2); gain2.connect(audioCtx.destination);
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(120, audioCtx.currentTime);
+                osc2.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.3);
+                gain2.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc2.start(); osc2.stop(audioCtx.currentTime + 0.3);
+            }
+        }
+
+        let filas, columnas, totalCacas, tableroData = [], tiempo = 0, intervaloTiempo, juegoTerminado = false;
+        const divTablero = document.getElementById('tablero');
+
+        function configurarJuego(f, c, n) { filas = f; columnas = c; totalCacas = n; reiniciarJuego(); }
+
+        function reiniciarJuego() {
+            clearInterval(intervaloTiempo);
+            juegoTerminado = false; tiempo = 0;
+            document.getElementById('timer').innerText = 0;
+            document.getElementById('count-banderas').innerText = totalCacas;
+            document.getElementById('emoji-estado').innerText = "🙂";
+            document.getElementById('capa-reinicio').style.display = "none";
+            document.querySelectorAll('.mancha').forEach(m => m.remove());
+            divTablero.innerHTML = '';
+            divTablero.style.gridTemplateColumns = `repeat(${columnas}, 35px)`;
+            crearTablero();
+        }
+
+        function crearTablero() {
+            tableroData = Array.from({ length: filas }, () => Array.from({ length: columnas }, () => ({ caca: false, revelada: false, bandera: false, num: 0 })));
+            let colocadas = 0;
+            while (colocadas < totalCacas) {
+                let f = Math.floor(Math.random() * filas), c = Math.floor(Math.random() * columnas);
+                if (!tableroData[f][c].caca) { tableroData[f][c].caca = true; colocadas++; }
+            }
+            for (let f = 0; f < filas; f++) {
+                for (let c = 0; c < columnas; c++) {
+                    const div = document.createElement('div');
+                    div.classList.add('celda');
+                    div.id = `celda-${f}-${c}`;
+                    div.onclick = (e) => { 
+                        if (audioCtx.state === 'suspended') audioCtx.resume(); 
+                        if (tiempo === 0 && !juegoTerminado) iniciarReloj(); 
+                        clickCelda(f, c, e); 
+                    };
+                    div.oncontextmenu = (e) => { 
+                        e.preventDefault(); 
+                        if (audioCtx.state === 'suspended') audioCtx.resume();
+                        ponerBandera(f, c); 
+                    };
+                    if (!tableroData[f][c].caca) {
+                        let count = 0;
+                        for(let i=-1; i<=1; i++) for(let j=-1; j<=1; j++) if(tableroData[f+i]?.[c+j]?.caca) count++;
+                        tableroData[f][c].num = count;
+                    }
+                    divTablero.appendChild(div);
+                }
+            }
+        }
+
+        function ponerBandera(f, c) {
+            if (juegoTerminado || tableroData[f][c].revelada) return;
+            tableroData[f][c].bandera = !tableroData[f][c].bandera;
+            document.getElementById(`celda-${f}-${c}`).innerText = tableroData[f][c].bandera ? "🧻" : "";
+            playSound('papel');
+        }
+
+        function clickCelda(f, c, e) {
+            if (juegoTerminado || tableroData[f][c].bandera) return;
+            if (tableroData[f][c].caca) { finalizar(false, e); return; }
+            playSound('click'); revelar(f, c); verificarVictoria();
+        }
+
+        function revelar(f, c) {
+            if (f<0 || f>=filas || c<0 || c>=columnas || tableroData[f][c].revelada || tableroData[f][c].bandera) return;
+            tableroData[f][c].revelada = true;
+            const el = document.getElementById(`celda-${f}-${c}`);
+            el.classList.add('revelada'); el.style.background = "none";
+            if (tableroData[f][c].num > 0) { el.innerText = tableroData[f][c].num; el.classList.add('n' + tableroData[f][c].num); }
+            else { for(let i=-1; i<=1; i++) for(let j=-1; j<=1; j++) revelar(f+i, c+j); }
+        }
+
+        function finalizar(victoria, e) {
+            juegoTerminado = true; clearInterval(intervaloTiempo);
+            document.getElementById('emoji-estado').innerText = victoria ? "😎" : "🤢";
+            if (!victoria) {
+                playSound('splat');
+                eyectarManchas(e.clientX, e.clientY);
+                tableroData.forEach((fila, f) => fila.forEach((celda, c) => {
+                    if (celda.caca) document.getElementById(`celda-${f}-${c}`).innerText = "💩";
+                }));
+                document.getElementById('capa-reinicio').style.display = "block";
+            } else { alert("¡Limpio! Ganaste en " + tiempo + " seg."); }
+        }
+
+        function eyectarManchas(x, y) {
+            for (let i = 0; i < 35; i++) {
+                const m = document.createElement('div');
+                m.classList.add('mancha');
+                const size = Math.random() * 35 + 10;
+                m.style.width = size + 'px';
+                m.style.height = size + 'px';
+                m.style.left = x + 'px';
+                m.style.top = y + 'px';
+                document.body.appendChild(m);
+
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * 500 + 50;
+                const tx = Math.cos(angle) * dist;
+                const ty = Math.sin(angle) * dist;
+
+                m.animate([
+                    { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+                    { transform: `translate(${tx}px, ${ty}px) scale(${Math.random() * 2 + 1})`, opacity: 0.7 }
+                ], { duration: 600 + Math.random() * 1200, fill: 'forwards', easing: 'ease-out' });
+            }
+        }
+
+        function iniciarReloj() { intervaloTiempo = setInterval(() => { tiempo++; document.getElementById('timer').innerText = tiempo; }, 1000); }
+        function verificarVictoria() { if (tableroData.flat().every(c => c.caca || c.revelada)) finalizar(true); }
+        configurarJuego(8, 8, 10);
+    </script>
+</body>
+</html>
